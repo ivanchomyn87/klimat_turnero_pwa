@@ -1,4 +1,4 @@
-const C = 'klimat-v4';
+const C = 'klimat-v5';
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(c => c.addAll(['./', './index.html']).catch(() => {})));
