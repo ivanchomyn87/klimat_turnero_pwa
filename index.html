@@ -722,6 +722,7 @@
           <button type="button" onclick="filterTechRequests('pending', this)" class="req-filter-btn px-3.5 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">Pendientes</button>
           <button type="button" onclick="filterTechRequests('suggested', this)" class="req-filter-btn px-3.5 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">Horarios Sugeridos</button>
           <button type="button" onclick="filterTechRequests('confirmed', this)" class="req-filter-btn px-3.5 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">Confirmados</button>
+          <button type="button" onclick="filterTechRequests('cancelled', this)" class="req-filter-btn px-3.5 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">Cancelados</button>
           <button type="button" onclick="filterTechRequests('past', this)" class="req-filter-btn px-3.5 py-1.5 rounded-full bg-white text-slate-600 border border-slate-200">Registros</button>
         </div>
 
@@ -1065,6 +1066,66 @@
 
 
   <!-- ===================================================================== -->
+  <!-- MODAL: EDITAR TURNO DIRECTAMENTE (ADMINISTRADOR)                      -->
+  <!-- ===================================================================== -->
+  <div id="edit-booking-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto animate-fade-up">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-klimat-600">Edición Directa de Agenda</span>
+          <h3 class="font-display font-extrabold text-lg text-slate-900">Modificar Turno</h3>
+        </div>
+        <button type="button" onclick="closeEditBookingModal()" class="text-slate-400 hover:text-slate-700 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input type="hidden" id="edit-bk-id" />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Cliente *</label>
+          <input type="text" id="edit-bk-name" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">WhatsApp *</label>
+          <input type="tel" id="edit-bk-phone" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-bold text-slate-700 mb-1">Dirección *</label>
+          <input type="text" id="edit-bk-address" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nueva Fecha *</label>
+          <input type="date" id="edit-bk-date" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nueva Hora *</label>
+          <input type="time" id="edit-bk-time" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Duración (horas)</label>
+          <input type="number" step="0.5" min="0.5" max="8" id="edit-bk-dur" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Estado</label>
+          <select id="edit-bk-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <option value="confirmed">Confirmado</option>
+            <option value="pending">Pendiente</option>
+            <option value="cancelled">Cancelado (libera horario)</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-bold text-slate-700 mb-1">Notas técnicas</label>
+          <input type="text" id="edit-bk-notes" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeEditBookingModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button type="button" onclick="saveEditedBooking()" class="px-5 py-2.5 rounded-xl bg-klimat-600 hover:bg-klimat-700 text-white text-xs font-bold shadow">Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- MODAL: DAY EDITOR IN MONTHLY CALENDAR                                 -->
   <!-- ===================================================================== -->
   <div id="day-editor-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
@@ -1362,16 +1423,19 @@ async function retryUnsent() {
       alert('Diagnóstico de Supabase\n\n' + out.join('\n') + '\n\n404 = falta ejecutar la migración · 401/403 = clave o permisos · error de red = URL incorrecta o sin internet');
     }
     async function sbLoadPublic() {
-      if (!sbOn() || await sbToken()) return;
+      if (!sbOn()) return;
       try {
-        const to = new Date(); to.setDate(to.getDate() + 20);
-        const busy = await sbRpc('turnos_ocupados', { p_desde: todayISO(), p_hasta: localISO(to) });
+        const to = new Date(); to.setDate(to.getDate() + 30);
+        const [busy, cfg] = await Promise.all([
+          sbRpc('turnos_ocupados', { p_desde: todayISO(), p_hasta: localISO(to) }),
+          sbRpc('turnero_config_publica', {})
+        ]);
         window._busy = (busy || []).map(x => ({ date: x.fecha, startMin: x.inicio_min, durationHours: Number(x.duracion_h), bufferMinutes: x.buffer_min }));
-        const cfg = await sbRpc('turnero_config_publica', {});
         if (cfg && cfg.dias) appState.dayOverrides = cfg.dias;
         if (cfg && cfg.franjas) appState.franjas = cfg.franjas;
         if (cfg && cfg.etiquetas) { appState.labels = cfg.etiquetas; applyPrices(); }
-      } catch (e) { console.warn(e); }
+        if (wizardState.serviceKey) refreshSmartSlotSuggestions();
+      } catch (e) { console.warn('sbLoadPublic error:', e); }
     }
 let pwaClients = [];
     async function loadPwaClients() {
@@ -1792,6 +1856,7 @@ let pwaClients = [];
       subBox.innerHTML = html;
       unlockWizardBox('step-3-box');
       refreshSmartSlotSuggestions();
+      sbLoadPublic();
     }
 
     function setWizardSub(detail, hours) {
@@ -1986,8 +2051,8 @@ let pwaClients = [];
       }
 
       let found = null;
-      if (sbOn() && !(await sbToken())) { try { found = await sbRpc('turno_por_codigo', { p_codigo: q.toUpperCase() }); } catch (e) { console.warn(e); } }
-      else found = appState.bookings.find(b => b.id.toLowerCase() === q || b.clientPhone.replace(/\D/g, '').includes(q.replace(/\D/g, '')));
+      if (sbOn()) { try { found = await sbRpc('turno_por_codigo', { p_codigo: q.toUpperCase() }); } catch (e) { console.warn(e); } }
+      if (!found) found = appState.bookings.find(b => b.id.toLowerCase() === q || b.clientPhone.replace(/\D/g, '').includes(q.replace(/\D/g, '')));
 
       box.classList.remove('hidden');
       if (!found) {
@@ -2040,10 +2105,22 @@ let pwaClients = [];
     }
 
     async function acceptClientReschedule(bookingId, optionIndex) {
-      if (sbOn() && !(await sbToken())) {
-        try { await sbRpc('turno_aceptar_opcion', { p_codigo: bookingId, p_idx: optionIndex }); showToast('¡Horario aceptado y turno confirmado!', 'success'); }
-        catch (e) { showToast('No pudimos confirmar el horario. Intentá de nuevo.', 'warning'); }
-        lookupClientBooking(); return;
+      if (sbOn()) {
+        try {
+          await sbRpc('turno_aceptar_opcion', { p_codigo: bookingId, p_idx: optionIndex });
+          const localB = appState.bookings.find(item => item.id === bookingId);
+          if (localB && localB.suggestedOptions && localB.suggestedOptions[optionIndex]) {
+            const chosen = localB.suggestedOptions[optionIndex];
+            localB.date = chosen.date;
+            localB.startMin = chosen.startMin;
+            localB.timeLabel = `${formatMinutesToHHMM(chosen.startMin)} hs`;
+            localB.status = 'confirmed';
+            localB.suggestedOptions = [];
+            persistState();
+          }
+          showToast('¡Horario aceptado y turno confirmado!', 'success');
+          lookupClientBooking(); return;
+        } catch (e) { console.warn(e); }
       }
       const b = appState.bookings.find(item => item.id === bookingId);
       if (!b || !b.suggestedOptions[optionIndex]) return;
@@ -2096,7 +2173,7 @@ let pwaClients = [];
       enablePwaInstall();
       document.getElementById('public-landing-view').classList.add('hidden');
       document.getElementById('private-pwa-view').classList.remove('hidden');
-      document.getElementById('timeline-date-picker').value = '2026-11-13';
+      document.getElementById('timeline-date-picker').value = todayISO();
       renderTechRequests();
       renderMonthlyCalendar();
       renderDailyTimeline();
@@ -2168,6 +2245,8 @@ let pwaClients = [];
       container.innerHTML = '';
 
       const list = appState.bookings.filter(b => {
+        if (currentReqFilter === 'cancelled') return b.status === 'cancelled';
+        if (b.status === 'cancelled') return false;
         if (currentReqFilter === 'past') return isPast(b);
         if (isPast(b)) return false;
         return currentReqFilter === 'all' || b.status === currentReqFilter;
@@ -2189,6 +2268,8 @@ let pwaClients = [];
           statusPill = `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">✅ Confirmado</span>`;
         } else if (b.status === 'suggested') {
           statusPill = `<span class="px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-900 font-bold text-[11px]">🔄 Horarios Sugeridos</span>`;
+        } else if (b.status === 'cancelled') {
+          statusPill = `<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[11px]">🚫 Cancelado</span>`;
         }
 
         const card = document.createElement('div');
@@ -2227,20 +2308,32 @@ let pwaClients = [];
 
           <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
             ${delayBtns(b)}
-            ${b.status !== 'confirmed' ? `
+            ${b.status !== 'confirmed' && b.status !== 'cancelled' ? `
               <button type="button" onclick="confirmBookingByTech('${b.id}')"
                 class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow">
                 <i data-lucide="check-circle-2" class="w-4 h-4"></i>
                 <span>Confirmar Turno</span>
               </button>
             ` : ''}
-            <button type="button" onclick="openSuggestSlotsModal('${b.id}')"
-              class="px-4 py-2 rounded-xl bg-klimat-100 hover:bg-klimat-200 text-klimat-900 font-bold text-xs flex items-center gap-1.5">
-              <i data-lucide="calendar-range" class="w-4 h-4"></i>
-              <span>Sugerir Otros Horarios</span>
+            <button type="button" onclick="openEditBookingModal('${b.id}')"
+              class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span>Editar</span>
             </button>
+            ${b.status !== 'cancelled' ? `
+              <button type="button" onclick="openSuggestSlotsModal('${b.id}')"
+                class="px-4 py-2 rounded-xl bg-klimat-100 hover:bg-klimat-200 text-klimat-900 font-bold text-xs flex items-center gap-1.5">
+                <i data-lucide="calendar-range" class="w-4 h-4"></i>
+                <span>Sugerir Otros Horarios</span>
+              </button>
+              <button type="button" onclick="cancelTechBooking('${b.id}')"
+                class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs flex items-center gap-1.5">
+                <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                <span>Cancelar Turno</span>
+              </button>
+            ` : ''}
             <button type="button" onclick="deleteTechBooking('${b.id}')"
-              class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar registro">
+              class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar definitivamente">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
           </div>
@@ -2257,7 +2350,23 @@ let pwaClients = [];
       if (!b) return;
       b.status = 'confirmed';
       persistState();
+      sbPushDirty();
       renderTechRequests();
+      renderMonthlyCalendar();
+
+      const srv = `${b.serviceName || ''} ${b.subDetail || ''}`;
+      const esVisitaDescontable =
+        (/reparaci[oó]n|diagn[oó]stico/i.test(srv)) ||
+        (/instalaci[oó]n/i.test(srv) && /visita previa|evaluaci[oó]n|balance t[eé]rmico|asesoramiento/i.test(srv));
+
+      let cierreMsg = '¡Nos vemos!';
+      if (/Chequeo/i.test(srv)) {
+        cierreMsg = 'El chequeo preventivo express incluye la revisión completa del equipo; los trabajos que requiera se cotizan aparte. ¡Nos vemos!';
+      } else if (esVisitaDescontable) {
+        cierreMsg = 'Recordá que el valor de la visita técnica se descuenta al 100% del presupuesto final si aprobás el trabajo. ¡Nos vemos!';
+      } else if (/Termotanque|Caldera/i.test(srv)) {
+        cierreMsg = 'El presupuesto se confirma en la visita técnica. ¡Nos vemos!';
+      }
 
       const prettyDate = new Date(b.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
       const msg = encodeURIComponent(
@@ -2266,7 +2375,7 @@ let pwaClients = [];
         `• Día y hora: ${prettyDate} a las ${b.timeLabel}\n` +
         `• Dirección: ${b.address}\n` +
         `• Servicio: ${b.serviceName} (${b.subDetail})\n\n` +
-        `${/Chequeo/.test(b.subDetail||'') ? 'El chequeo preventivo express incluye la revisión completa del equipo; los trabajos que requiera se cotizan aparte. ¡Nos vemos!' : /Termotanque|Caldera/i.test(b.serviceName) ? 'El presupuesto se confirma en la visita técnica. ¡Nos vemos!' : 'Recordá que la visita técnica diagnóstica se descuenta al 100% si avanzamos con el presupuesto. ¡Nos vemos!'}${trackLine(b)}`
+        `${cierreMsg}${trackLine(b)}`
       );
       const phone = b.clientPhone.replace(/\D/g, '');
       window.open(`https://wa.me/549${phone}?text=${msg}`, '_blank');
@@ -2278,7 +2387,62 @@ let pwaClients = [];
       appState.bookings = appState.bookings.filter(b => b.id !== id);
       persistState();
       renderTechRequests();
+      renderMonthlyCalendar();
       showToast('Registro eliminado de la agenda.', 'info');
+    }
+
+    function cancelTechBooking(id) {
+      const b = appState.bookings.find(item => item.id === id);
+      if (!b) return;
+      b.status = 'cancelled';
+      persistState();
+      sbPushDirty();
+      renderTechRequests();
+      renderMonthlyCalendar();
+      showToast('Turno cancelado. El horario quedó libre nuevamente.', 'info');
+    }
+
+    function openEditBookingModal(id) {
+      const b = appState.bookings.find(item => item.id === id);
+      if (!b) return;
+      document.getElementById('edit-bk-id').value = b.id;
+      document.getElementById('edit-bk-name').value = b.clientName || '';
+      document.getElementById('edit-bk-phone').value = b.clientPhone || '';
+      document.getElementById('edit-bk-address').value = b.address || '';
+      document.getElementById('edit-bk-date').value = b.date || todayISO();
+      document.getElementById('edit-bk-time').value = formatMinutesToHHMM(b.startMin || 540);
+      document.getElementById('edit-bk-dur').value = b.durationHours || 1;
+      document.getElementById('edit-bk-status').value = b.status || 'confirmed';
+      document.getElementById('edit-bk-notes').value = b.notes || '';
+      document.getElementById('edit-booking-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeEditBookingModal() {
+      document.getElementById('edit-booking-modal').classList.add('hidden');
+    }
+
+    function saveEditedBooking() {
+      const id = document.getElementById('edit-bk-id').value;
+      const b = appState.bookings.find(item => item.id === id);
+      if (!b) return;
+      const timeVal = document.getElementById('edit-bk-time').value;
+      const [hh, mm] = (timeVal || '09:00').split(':').map(Number);
+      b.clientName = clean(document.getElementById('edit-bk-name').value.trim()) || b.clientName;
+      b.clientPhone = document.getElementById('edit-bk-phone').value.trim() || b.clientPhone;
+      b.address = clean(document.getElementById('edit-bk-address').value.trim()) || b.address;
+      b.date = document.getElementById('edit-bk-date').value || b.date;
+      b.startMin = hh * 60 + mm;
+      b.timeLabel = `${timeVal} hs`;
+      b.durationHours = parseFloat(document.getElementById('edit-bk-dur').value) || 1;
+      b.status = document.getElementById('edit-bk-status').value;
+      b.notes = clean(document.getElementById('edit-bk-notes').value.trim());
+      persistState();
+      sbPushDirty();
+      renderTechRequests();
+      renderMonthlyCalendar();
+      closeEditBookingModal();
+      showToast('Turno actualizado y sincronizado con Supabase.', 'success');
     }
 
     // Suggest Alternative Slots Modal Logic
@@ -2551,7 +2715,9 @@ function renderChosenSuggestions() {
 
       appState.bookings.unshift(newBooking);
       persistState();
+      sbPushDirty();
       renderTechRequests();
+      renderMonthlyCalendar();
       closeManualBookingModal();
       showToast('Turno agendado y horario bloqueado automáticamente.', 'success');
       openManualDone(newBooking);
@@ -2858,7 +3024,14 @@ if (calView === 'day') {
       applyPrices();
       lucide.createIcons();
       if (sbOn()) {
-        sbToken().then(t => (t ? sbPull() : sbLoadPublic())).catch(() => {});
+        sbLoadPublic();
+        sbToken().then(t => { if (t) sbPull(); }).catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) {
+            if (document.getElementById('private-pwa-view').classList.contains('hidden')) sbLoadPublic();
+            else sbPull().catch(() => {});
+          }
+        });
         setInterval(() => { if (!document.hidden && !document.getElementById('private-pwa-view').classList.contains('hidden')) sbPull().catch(() => {}); }, 15000);
       }
       setInterval(delayTick, 30000);
