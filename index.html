@@ -697,6 +697,8 @@
 
     <!-- Main Technician Content Area -->
     <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <a href="https://klimat-pwa-omega.vercel.app/#gestion" target="_blank" rel="noopener noreferrer"
+        class="block rounded-xl bg-klimat-950 text-white p-3 text-sm font-bold">Abrir gestión de KLIMAT ↗</a>
 
       <!-- =============================================================== -->
       <!-- TECH TAB 1: SOLICITUDES Y TURNOS + ALTA MANUAL                  -->
@@ -1445,16 +1447,38 @@ let pwaClients = [];
           sbReq('/rest/v1/clientes?select=id,nombre,telefono_whatsapp&deleted_at=is.null&order=nombre&limit=3000', { auth: true }),
           sbReq('/rest/v1/cliente_domicilios?select=cliente_id,direccion&deleted_at=is.null&limit=6000', { auth: true })]);
         pwaClients = (cl || []).map(c => ({ ...c, dirs: (dom || []).filter(d => d.cliente_id === c.id).map(d => d.direccion) }));
-        document.getElementById('man-clients').innerHTML = pwaClients.map(c => `<option value="${(c.nombre + ' — ' + (c.telefono_whatsapp || '')).replace(/"/g, '&quot;')}"></option>`).join('');
+        document.getElementById('man-clients').replaceChildren(
+          ...pwaClients.map(c => new Option(manualClientLabel(c), manualClientLabel(c)))
+        );
       } catch (e) { console.warn(e); }
     }
+    function manualClientLabel(c) {
+      return c.nombre + ' — ' + (c.telefono_whatsapp || '');
+    }
+    function clearManualContact() {
+      window._manClienteId = null;
+      window._manForce = false;
+      for (const field of ['phone', 'address', 'notes']) {
+        document.getElementById('man-' + field).value = '';
+      }
+      document.getElementById('man-addrs').replaceChildren();
+    }
     function pickPwaClient() {
-      const v = document.getElementById('man-name').value, c = pwaClients.find(x => `${x.nombre} — ${x.telefono_whatsapp || ''}` === v);
-      if (!c) { window._manClienteId = null; return; }
-      document.getElementById('man-name').value = c.nombre;
-      if (c.telefono_whatsapp) document.getElementById('man-phone').value = c.telefono_whatsapp;
-      document.getElementById('man-addrs').innerHTML = c.dirs.map(d => `<option value="${d.replace(/"/g, '&quot;')}"></option>`).join('');
-      if (c.dirs[0]) document.getElementById('man-address').value = c.dirs[0];
+      const input = document.getElementById('man-name');
+      const matches = pwaClients.filter(c => manualClientLabel(c) === input.value);
+      if (window._manClienteId != null || matches.length) clearManualContact();
+      if (!matches.length) return;
+      if (matches.length > 1) {
+        input.value = '';
+        showToast('Hay fichas con el mismo nombre y teléfono. Revisalas en Gestión.', 'warning');
+        return;
+      }
+      const c = matches[0];
+      const dirs = [...new Set(c.dirs.filter(Boolean))];
+      input.value = c.nombre;
+      document.getElementById('man-phone').value = c.telefono_whatsapp || '';
+      document.getElementById('man-addrs').replaceChildren(...dirs.map(d => new Option(d, d)));
+      if (dirs.length === 1) document.getElementById('man-address').value = dirs[0];
       window._manClienteId = c.id;
     }
     async function syncClienteToPWA(b) {
@@ -2588,7 +2612,11 @@ function renderChosenSuggestions() {
       document.getElementById('man-date').value = todayISO();
       document.getElementById('man-time').value = '';
       document.getElementById('manual-booking-modal').classList.remove('hidden');
-      window._manClienteId = null; loadPwaClients();
+      clearManualContact();
+      document.getElementById('man-name').value = '';
+      pwaClients = [];
+      document.getElementById('man-clients').replaceChildren();
+      loadPwaClients();
       refreshManualSlots();
     }
 

@@ -1,0 +1,20 @@
+const s=require('fs').readFileSync('index.html','utf8'), assert=require('node:assert/strict');
+const fields={}, document={getElementById(id){return fields[id]??={value:'',replaceChildren(...items){this.items=items},classList:{remove(){}}}}}, window={};
+class Option {constructor(text,value){this.value=value}}
+const field=k=>document.getElementById('man-'+k);
+const todayISO=()=>'',refreshManualSlots=()=>{},loadPwaClients=()=>{},showToast=()=>{};
+let pwaClients=[];
+const part=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
+const {open,pick}=eval(part('    function manualClientLabel','    async function syncClienteToPWA')+part('    function openManualBookingModal()', '\n    }')+'\n    }\n({open:openManualBookingModal,pick:pickPwaClient})');
+const select=v=>{field('name').value=v;pick()};
+open();
+pwaClients=[{id:1,nombre:'A',telefono_whatsapp:'111',dirs:['Uno']},{id:2,nombre:'B',dirs:[]},{id:3,nombre:'C',telefono_whatsapp:'333',dirs:['Dos','Tres']}];
+select('A — 111');assert.equal(field('address').value,'Uno');assert.equal(field('phone').value,'111');
+window._manForce=true;field('notes').value='anterior';select('B — ');
+for (const k of ['address','phone','notes']) assert.equal(field(k).value,'');
+assert.equal(window._manForce,false);assert.equal(window._manClienteId,2);
+select('C — 333');assert.equal(field('address').value,'');assert.equal(field('addrs').items.length,2);
+select('Otro');assert.equal(window._manClienteId,null);assert.equal(field('phone').value,'');
+field('phone').value='44';select('Otro nuevo');assert.equal(field('phone').value,'44');
+pwaClients.push({...pwaClients[0],id:4});select('A — 111');assert.equal(field('name').value,'');assert.equal(window._manClienteId,null);
+select('C — 333');open();assert.equal(field('name').value,'');assert.equal(field('phone').value,'');assert.equal(field('addrs').items.length,0);
